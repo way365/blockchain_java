@@ -4,6 +4,7 @@ import com.way.blockchain.block.Block;
 import com.way.blockchain.util.ByteUtils;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.apache.commons.codec.cli.Digest;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -16,6 +17,7 @@ import java.math.BigInteger;
  */
 @Data
 @AllArgsConstructor
+@NoArgsConstructor
 public class ProofOfWork {
     /**
      * 难度目标值

@@ -4,6 +4,7 @@ import com.way.blockchain.pow.PowResult;
 import com.way.blockchain.pow.ProofOfWork;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.apache.commons.codec.binary.Hex;
 
 import java.time.Instant;
@@ -14,6 +15,7 @@ import java.time.Instant;
  */
 @Data
 @AllArgsConstructor
+@NoArgsConstructor
 public class Block {
     /**
      * 区块hash值
