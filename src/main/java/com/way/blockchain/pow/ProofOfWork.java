@@ -86,4 +86,12 @@ public class ProofOfWork {
                 ByteUtils.toBytes(TARGET_BITS),
                 ByteUtils.toBytes(nonce));
     }
+    /**
+     * 验证区块是否有效
+     * @return
+     */
+    public boolean validate() {
+        byte[] data = this.prepareData(this.getBlock().getNonce());
+        return new BigInteger(DigestUtils.sha256Hex(data), 16).compareTo(this.target) < 0;
+    }
 }
