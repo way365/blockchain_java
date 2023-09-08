@@ -2,12 +2,17 @@ package com.way.blockchain.block;
 
 import com.way.blockchain.pow.PowResult;
 import com.way.blockchain.pow.ProofOfWork;
+import com.way.blockchain.transaction.Transaction;
+import com.way.blockchain.util.ByteUtils;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.apache.commons.codec.binary.Hex;
+import org.apache.commons.codec.digest.DigestUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * @author way
@@ -28,7 +33,7 @@ public class Block {
     /**
      * 区块包含的交易
      */
-    private String data;
+    private List<Transaction> transactions;
     /**
      * 时间戳
      */
@@ -45,12 +50,12 @@ public class Block {
     /**
      * 创建新的区块
      * @param prevBlockHash
-     * @param data
+     * @param transactions
      * @param height
      * @return
      */
-    public static Block newBlock(String prevBlockHash, String data, long height) {
-        Block block = new Block("", prevBlockHash, data, Instant.now().getEpochSecond(), height, 0L);
+    public static Block newBlock(String prevBlockHash, List<Transaction> transactions, long height) {
+        Block block = new Block("", prevBlockHash, transactions, Instant.now().getEpochSecond(), height, 0L);
         ProofOfWork proofOfWork = ProofOfWork.newProofOfWork(block);
         PowResult powResult = proofOfWork.run();
         block.setHash(powResult.getHash());
@@ -65,7 +70,21 @@ public class Block {
      * 创建创世区块
      * @return
      */
-    public static Block newGenesisBlock() {
-        return Block.newBlock(ZERO_HASH, "Genesis Block",0);
+    public static Block newGenesisBlock(Transaction coinbase) {
+        List<Transaction> transactions = new ArrayList<>();
+        transactions.add(coinbase);
+        return Block.newBlock(ZERO_HASH, transactions,0);
+    }
+
+    /**
+     * 对区块中的交易信息进行Hash计算
+     * @return
+     */
+    public byte[] hashTransaction() {
+        byte[][] txIdArrays = new byte[this.getTransactions().size()][];
+        for (int i = 0; i < this.getTransactions().size(); i++) {
+            txIdArrays[i] = this.getTransactions().get(i).getTxId();
+        }
+        return DigestUtils.sha256(ByteUtils.merge(txIdArrays));
     }
 }

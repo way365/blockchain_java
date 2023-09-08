@@ -81,7 +81,7 @@ public class ProofOfWork {
         }
         return ByteUtils.merge(
                 prevBlockHashBytes,
-                this.getBlock().getData().getBytes(),
+                this.getBlock().hashTransaction(),
                 ByteUtils.toBytes(this.getBlock().getTimeStamp()),
                 ByteUtils.toBytes(TARGET_BITS),
                 ByteUtils.toBytes(nonce));
