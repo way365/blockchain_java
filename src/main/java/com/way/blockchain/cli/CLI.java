@@ -7,6 +7,8 @@ import com.way.blockchain.store.RocksDBUtils;
 import com.way.blockchain.transaction.TXInput;
 import com.way.blockchain.transaction.TXOutput;
 import com.way.blockchain.transaction.Transaction;
+import com.way.blockchain.wallet.Wallet;
+import com.way.blockchain.wallet.WalletUtils;
 import org.apache.commons.cli.*;
 import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
@@ -16,6 +18,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 /**
  * @author way
@@ -109,6 +112,21 @@ public class CLI {
                     break;
                 case "h":
                     this.help();
+                    break;
+
+                case "createwallet":
+                    try {
+                        this.createWallet();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                    break;
+                case "printaddresses":
+                    try {
+                        this.printAddresses();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
                     break;
                 default:
                     this.help();
@@ -204,5 +222,31 @@ public class CLI {
         blockchain.mineBlock(transactions);
         RocksDBUtils.getInstance().closeDB();
         System.out.println("Success!");
+    }
+
+    /**
+     * 创建钱包
+     *
+     * @throws Exception
+     */
+    private void createWallet() throws Exception {
+        Wallet wallet = WalletUtils.getInstance().createWallet();
+        System.out.println("wallet address : " + wallet.getAddress());
+    }
+
+    /**
+     * 打印钱包地址
+     *
+     * @throws Exception
+     */
+    private void printAddresses() throws Exception {
+        Set<String> addresses = WalletUtils.getInstance().getAddresses();
+        if (addresses == null || addresses.isEmpty()) {
+            System.out.println("There isn't address");
+            return;
+        }
+        for (String address : addresses) {
+            System.out.println("Wallet address: " + address);
+        }
     }
 }
