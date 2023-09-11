@@ -7,6 +7,7 @@ import com.way.blockchain.store.RocksDBUtils;
 import com.way.blockchain.transaction.TXInput;
 import com.way.blockchain.transaction.TXOutput;
 import com.way.blockchain.transaction.Transaction;
+import com.way.blockchain.util.Base58Check;
 import com.way.blockchain.wallet.Wallet;
 import com.way.blockchain.wallet.WalletUtils;
 import org.apache.commons.cli.*;
@@ -15,10 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * @author way
@@ -173,13 +171,13 @@ public class CLI {
                 for (TXInput in : tx.getInputs()) {
                     System.out.printf("\t\t\tTxID:%s\n" , Hex.encodeHexString(in.getTxId()));
                     System.out.printf("\t\t\tOutputIndex:%d\n" , in.getTxOutputIndex());
-                    System.out.printf("\t\t\tScriptSiq:%s\n" , in.getScriptSig());
+                    System.out.printf("\t\t\tPubKey:%s\n" ,Hex.encodeHexString(in.getPubKey()));
 
                 }
                 System.out.println("\t\t输出：");
                 for (TXOutput out : tx.getOutputs()) {
                     System.out.printf("\t\t\tvalue:%d\n" , out.getValue());
-                    System.out.printf("\t\t\tScriptPubKey:%s\n" , out.getScriptPubKey());
+                    System.out.printf("\t\t\tPubKeyHash:%s\n" , Hex.encodeHexString(out.getPubKeyHash()));
                 }
             }
             System.out.println("\tHash: " + block.getHash());
@@ -196,8 +194,17 @@ public class CLI {
      * @param address 钱包地址
      */
     private void getBalance(String address) throws Exception {
+        // 检查钱包地址是否合法
+        try {
+            Base58Check.base58ToBytes(address);
+        } catch (Exception e) {
+            throw new Exception("ERROR: invalid wallet address");
+        }
         Blockchain blockchain = Blockchain.newBlockchain(address);
-        TXOutput[] txOutputs = blockchain.findUTXO(address);
+        // 得到公钥Hash值
+        byte[] versionedPayload = Base58Check.base58ToBytes(address);
+        byte[] pubKeyHash = Arrays.copyOfRange(versionedPayload, 1, versionedPayload.length);
+        TXOutput[] txOutputs = blockchain.findUTXO(pubKeyHash);
         int balance = 0;
         if (txOutputs != null) {
             for (TXOutput txOutput : txOutputs) {
@@ -215,6 +222,21 @@ public class CLI {
      * @param amount
      */
     private void send(String from, String to, int amount) throws Exception {
+        // 检查钱包地址是否合法
+        try {
+            Base58Check.base58ToBytes(from);
+        } catch (Exception e) {
+            throw new Exception("ERROR: sender address invalid ! address=" + from);
+        }
+        // 检查钱包地址是否合法
+        try {
+            Base58Check.base58ToBytes(to);
+        } catch (Exception e) {
+            throw new Exception("ERROR: receiver address invalid ! address=" + to);
+        }
+        if (amount < 1) {
+            throw new Exception("ERROR: amount invalid ! ");
+        }
         Blockchain blockchain = Blockchain.newBlockchain(from);
         Transaction transaction = Transaction.newUTXOTransaction(from, to, amount, blockchain);
         List<Transaction> transactions = new ArrayList<>();

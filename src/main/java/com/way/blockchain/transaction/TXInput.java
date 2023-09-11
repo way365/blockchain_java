@@ -1,8 +1,11 @@
 package com.way.blockchain.transaction;
 
+import com.way.blockchain.util.AddressUtils;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.util.Arrays;
 
 /**
  * @author way
@@ -21,17 +24,23 @@ public class TXInput {
      */
     private int txOutputIndex;
     /**
-     * 解锁脚本
+     * 签名
      */
-    private String scriptSig;
+    private byte[] signature;
+    /**
+     * 公钥
+     */
+    private byte[] pubKey;
+
 
     /**
-     * 判断解锁数据是否能够解锁交易输出
+     * 检查公钥hash是否用于交易输入
      *
-     * @param unlockingData
+     * @param pubKeyHash
      * @return
      */
-    public boolean canUnlockOutputWith(String unlockingData) {
-        return this.getScriptSig().endsWith(unlockingData);
+    public boolean usesKey(byte[] pubKeyHash) {
+        byte[] lockingHash = AddressUtils.ripeMD160Hash(this.getPubKey());
+        return Arrays.equals(lockingHash, pubKeyHash);
     }
 }
