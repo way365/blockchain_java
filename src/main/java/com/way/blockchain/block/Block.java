@@ -2,6 +2,7 @@ package com.way.blockchain.block;
 
 import com.way.blockchain.pow.PowResult;
 import com.way.blockchain.pow.ProofOfWork;
+import com.way.blockchain.transaction.MerkleTree;
 import com.way.blockchain.transaction.Transaction;
 import com.way.blockchain.util.ByteUtils;
 import lombok.AllArgsConstructor;
@@ -83,8 +84,8 @@ public class Block {
     public byte[] hashTransaction() {
         byte[][] txIdArrays = new byte[this.getTransactions().size()][];
         for (int i = 0; i < this.getTransactions().size(); i++) {
-            txIdArrays[i] = this.getTransactions().get(i).getTxId();
+            txIdArrays[i] = this.getTransactions().get(i).getData();
         }
-        return DigestUtils.sha256(ByteUtils.merge(txIdArrays));
+        return new MerkleTree(txIdArrays).getRoot().getHash();
     }
 }
