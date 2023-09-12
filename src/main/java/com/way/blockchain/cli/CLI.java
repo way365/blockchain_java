@@ -7,9 +7,11 @@ import com.way.blockchain.store.RocksDBUtils;
 import com.way.blockchain.transaction.TXInput;
 import com.way.blockchain.transaction.TXOutput;
 import com.way.blockchain.transaction.Transaction;
+import com.way.blockchain.transaction.UTXOSet;
 import com.way.blockchain.util.Base58Check;
 import com.way.blockchain.wallet.Wallet;
 import com.way.blockchain.wallet.WalletUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.cli.*;
 import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
@@ -22,6 +24,7 @@ import java.util.*;
  * @author way
  * @create 2023-09-07 10:21
  */
+@Slf4j
 public class CLI {
     private String[] args;
     private Options options = new Options();
@@ -142,7 +145,9 @@ public class CLI {
      * @param address
      */
     private void createBlockchain(String address) {
-        Blockchain.newBlockchain(address);
+        Blockchain blockchain = Blockchain.newBlockchain(address);
+        UTXOSet utxoSet = new UTXOSet(blockchain);
+        utxoSet.reIndex();
         System.out.println("Done ! ");
     }
 
@@ -204,7 +209,8 @@ public class CLI {
         // 得到公钥Hash值
         byte[] versionedPayload = Base58Check.base58ToBytes(address);
         byte[] pubKeyHash = Arrays.copyOfRange(versionedPayload, 1, versionedPayload.length);
-        TXOutput[] txOutputs = blockchain.findUTXO(pubKeyHash);
+        UTXOSet utxoSet = new UTXOSet(blockchain);
+        TXOutput[] txOutputs = utxoSet.findUTXOs(pubKeyHash);
         int balance = 0;
         if (txOutputs != null) {
             for (TXOutput txOutput : txOutputs) {
@@ -239,11 +245,14 @@ public class CLI {
         }
         Blockchain blockchain = Blockchain.newBlockchain(from);
         Transaction transaction = Transaction.newUTXOTransaction(from, to, amount, blockchain);
+        // 奖励
+        Transaction rewardTx = Transaction.newCoinbaseTX(from, "");
         List<Transaction> transactions = new ArrayList<>();
+        transactions.add(rewardTx);
         transactions.add(transaction);
-        blockchain.mineBlock(transactions);
-        RocksDBUtils.getInstance().closeDB();
-        System.out.println("Success!");
+        Block newBlock = blockchain.mineBlock(transactions);
+        new UTXOSet(blockchain).update(newBlock);
+        log.info("Success!");
     }
 
     /**

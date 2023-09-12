@@ -49,6 +49,10 @@ public class Transaction {
      * 交易输出
      */
     private TXOutput[] outputs;
+    /**
+     * 创建日期
+     */
+    private long createTime;
 
     /**
      * 设置交易ID
@@ -66,7 +70,7 @@ public class Transaction {
         //创建交易输出
         TXOutput txOutput = TXOutput.newTXOutput(SUBSIDY, to);
         //创建交易
-        Transaction tx = new Transaction(null, new TXInput[]{txInput}, new TXOutput[]{txOutput});
+        Transaction tx = new Transaction(null, new TXInput[]{txInput}, new TXOutput[]{txOutput}, System.currentTimeMillis());
         //设置交易ID
         tx.setTxId();
         return tx;
@@ -98,7 +102,7 @@ public class Transaction {
         byte[] pubKey = senderWallet.getPublicKey();
         byte[] pubKeyHash = AddressUtils.ripeMD160Hash(pubKey);
 
-        SpendableOutputResult result = blockchain.findSpendableOutputs(pubKeyHash, amount);
+        SpendableOutputResult result = new UTXOSet(blockchain).findSpendableOutputs(pubKeyHash, amount);
         int accumulated = result.getAccumulated();
         Map<String, int[]> unspentOuts = result.getUnspentOuts();
 
@@ -124,7 +128,7 @@ public class Transaction {
             txOutput = ArrayUtils.add(txOutput, TXOutput.newTXOutput((accumulated - amount), from));
         }
 
-        Transaction newTx = new Transaction(null, txInputs, txOutput);
+        Transaction newTx = new Transaction(null, txInputs, txOutput, System.currentTimeMillis());
         newTx.setTxId();
         //进行交易签名
         blockchain.signTransaction(newTx,senderWallet.getPrivateKey());
@@ -160,7 +164,7 @@ public class Transaction {
             tmpTXOutputs[i] = new TXOutput(txOutput.getValue(), txOutput.getPubKeyHash());
         }
 
-        return new Transaction(this.getTxId(), tmpTXInputs, tmpTXOutputs);
+        return new Transaction(this.getTxId(), tmpTXInputs, tmpTXOutputs, this.getCreateTime());
     }
 
     /**

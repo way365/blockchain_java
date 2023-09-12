@@ -1,7 +1,10 @@
 package com.way.blockchain.store;
 
 import com.way.blockchain.block.Block;
+import com.way.blockchain.transaction.TXOutput;
 import com.way.blockchain.util.SerializeUtils;
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
 
@@ -14,6 +17,7 @@ import java.util.Map;
  * @author way
  * @create 2023-09-06 11:35
  */
+@Slf4j
 public class RocksDBUtils {
     /**
      * 区块链数据文件
@@ -27,6 +31,10 @@ public class RocksDBUtils {
      * 最新区块的hash
      */
     private static final String LAST_BLOCK_KEY = "l";
+    /**
+     * 链状态桶Key
+     */
+    private static final String CHAINSTATE_BUCKET_KEY = "chainstate";
     /**
      * 单例模式，懒汉式
      */
@@ -52,6 +60,7 @@ public class RocksDBUtils {
     private RocksDBUtils() {
         openDB();
         initBlockBucket();
+        initChainStateBucket();
     }
 
     private void openDB() {
@@ -136,6 +145,90 @@ public class RocksDBUtils {
             db.close();
         } catch (Exception e) {
             throw new RuntimeException("关闭数据库失败。。 ", e);
+        }
+    }
+
+    //-------------------UTXOSet---------------------
+
+
+    /**
+     * chainstate buckets
+     */
+    @Getter
+    private Map<String, byte[]> chainstateBucket;
+
+    /**
+     * 初始化 blocks 数据桶
+     */
+    private void initChainStateBucket() {
+        try {
+            byte[] chainstateBucketKey = SerializeUtils.serialize(CHAINSTATE_BUCKET_KEY);
+            byte[] chainstateBucketBytes = db.get(chainstateBucketKey);
+            if (chainstateBucketBytes != null) {
+                chainstateBucket = (Map) SerializeUtils.deserialize(chainstateBucketBytes);
+            } else {
+                chainstateBucket = new HashMap<>();
+                db.put(chainstateBucketKey, SerializeUtils.serialize(chainstateBucket));
+            }
+        } catch (RocksDBException e) {
+            log.error("Fail to init chainstate bucket ! ", e);
+            throw new RuntimeException("Fail to init chainstate bucket ! ", e);
+        }
+    }
+
+    /**
+     * 清空chainstate bucket
+     */
+    public void cleanChainStateBucket() {
+        try {
+            chainstateBucket.clear();
+        } catch (Exception e) {
+            log.error("Fail to clear chainstate bucket ! ", e);
+            throw new RuntimeException("Fail to clear chainstate bucket ! ", e);
+        }
+    }
+
+    /**
+     * 保存UTXO数据
+     *
+     * @param key   交易ID
+     * @param utxos UTXOs
+     */
+    public void putUTXOs(String key, TXOutput[] utxos) {
+        try {
+            chainstateBucket.put(key, SerializeUtils.serialize(utxos));
+            db.put(SerializeUtils.serialize(CHAINSTATE_BUCKET_KEY), SerializeUtils.serialize(chainstateBucket));
+        } catch (Exception e) {
+            log.error("Fail to put UTXOs into chainstate bucket ! key=" + key, e);
+            throw new RuntimeException("Fail to put UTXOs into chainstate bucket ! key=" + key, e);
+        }
+    }
+
+    /**
+     * 查询UTXO数据
+     *
+     * @param key 交易ID
+     */
+    public TXOutput[] getUTXOs(String key) {
+        byte[] utxosByte = chainstateBucket.get(key);
+        if (utxosByte != null) {
+            return (TXOutput[]) SerializeUtils.deserialize(utxosByte);
+        }
+        return null;
+    }
+
+    /**
+     * 删除 UTXO 数据
+     *
+     * @param key 交易ID
+     */
+    public void deleteUTXOs(String key) {
+        try {
+            chainstateBucket.remove(key);
+            db.put(SerializeUtils.serialize(CHAINSTATE_BUCKET_KEY), SerializeUtils.serialize(chainstateBucket));
+        } catch (Exception e) {
+            log.error("Fail to delete UTXOs by key ! key=" + key, e);
+            throw new RuntimeException("Fail to delete UTXOs by key ! key=" + key, e);
         }
     }
 }

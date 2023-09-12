@@ -118,7 +118,7 @@ public class Blockchain {
      *
      * @param transactions
      */
-    public void mineBlock(List<Transaction> transactions) throws Exception {
+    public Block mineBlock(List<Transaction> transactions) throws Exception {
         // 挖矿前，先验证交易记录
         for (Transaction tx : transactions) {
             if (!this.verifyTransactions(tx)) {
@@ -132,6 +132,7 @@ public class Blockchain {
         }
         Block block = Block.newBlock(lastBlockHash, transactions,lastBlock.getHeight()+1);
         this.addBlock(block);
+        return block;
     }
     /**
      * 添加方法，用于获取迭代器实例
@@ -175,87 +176,7 @@ public class Blockchain {
         return spentTXOs;
     }
 
-    /**
-     * 查找钱包地址对应的所有未花费的交易
-     *
-     * @param pubKeyHash 钱包地址
-     * @return
-     */
-    private Transaction[] findUnspentTransactions(byte[] pubKeyHash) throws Exception {
-        Map<String, int[]> allSpentTXOs = this.getAllSpentTXOs(pubKeyHash);
-        Transaction[] unspentTxs = {};
-        // 再次遍历所有区块中的交易输出
-        for (BlockchainIterator blockchainIterator = this.getBlockchainIterator(); blockchainIterator.hashNext(); ) {
-            Block block = blockchainIterator.next();
-            for (Transaction transaction : block.getTransactions()) {
-                String txId = Hex.encodeHexString(transaction.getTxId());
-                int[] spentOutIndexArray = allSpentTXOs.get(txId);
-                for (int outIndex = 0; outIndex < transaction.getOutputs().length; outIndex++) {
-                    if (spentOutIndexArray != null && ArrayUtils.contains(spentOutIndexArray, outIndex)) {
-                        continue;
-                    }
-                    // 保存不存在 allSpentTXOs 中的交易
-                    if (transaction.getOutputs()[outIndex].isLockedWithKey(pubKeyHash)) {
-                        unspentTxs = ArrayUtils.add(unspentTxs, transaction);
-                    }
-                }
-            }
-        }
-        return unspentTxs;
-    }
-    /**
-     * 查找钱包地址对应的所有UTXO
-     *
-     * @param pubKeyHash 钱包地址
-     * @return
-     */
-    public TXOutput[] findUTXO(byte[] pubKeyHash) throws Exception {
-        Transaction[] unspentTxs = this.findUnspentTransactions(pubKeyHash);
-        TXOutput[] utxos = {};
-        if (unspentTxs == null) {
-            return utxos;
-        }
-        for (Transaction tx : unspentTxs) {
-            for (TXOutput txOutput : tx.getOutputs()) {
-                if (txOutput.isLockedWithKey(pubKeyHash)) {
-                    utxos = ArrayUtils.add(utxos, txOutput);
-                }
-            }
-        }
-        return utxos;
-    }
 
-    /**
-     * 寻找能够花费的交易
-     *
-     * @param pubKeyHash 钱包地址
-     * @param amount  花费金额
-     */
-    public SpendableOutputResult findSpendableOutputs(byte[] pubKeyHash, int amount) throws Exception {
-        Transaction[] unspentTXs = this.findUnspentTransactions(pubKeyHash);
-        int accumulated = 0;
-        Map<String, int[]> unspentOuts = new HashMap<>();
-        for (Transaction tx : unspentTXs) {
-            String txId = Hex.encodeHexString(tx.getTxId());
-            for (int outId = 0; outId < tx.getOutputs().length; outId++) {
-                TXOutput txOutput = tx.getOutputs()[outId];
-                if (txOutput.isLockedWithKey(pubKeyHash) && accumulated < amount) {
-                    accumulated += txOutput.getValue();
-                    int[] outIds = unspentOuts.get(txId);
-                    if (outIds == null) {
-                        outIds = new int[]{outId};
-                    } else {
-                        outIds = ArrayUtils.add(outIds, outId);
-                    }
-                    unspentOuts.put(txId, outIds);
-                    if (accumulated >= amount) {
-                        break;
-                    }
-                }
-            }
-        }
-        return new SpendableOutputResult(accumulated, unspentOuts);
-    }
     /**
      * 从 DB 从恢复区块链数据
      * @return
@@ -323,4 +244,76 @@ public class Blockchain {
             throw new Exception("Fail to verify transaction ! transaction invalid ! ");
         }
     }
+
+
+    //------------------------UTXOSet--------------------------
+
+
+    /**
+     * 从交易输入中查询区块链中所有已被花费了的交易输出
+     *
+     * @return 交易ID以及对应的交易输出下标地址
+     */
+
+    private Map<String, int[]> getAllSpentTXOs() {
+        // 定义TxId ——> spentOutIndex[]，存储交易ID与已被花费的交易输出数组索引值
+        Map<String, int[]> spentTXOs = new HashMap<>();
+        for (BlockchainIterator blockchainIterator = this.getBlockchainIterator(); blockchainIterator.hashNext(); ) {
+            Block block = blockchainIterator.next();
+
+            for (Transaction transaction : block.getTransactions()) {
+                // 如果是 coinbase 交易，直接跳过，因为它不存在引用前一个区块的交易输出
+                if (transaction.isCoinbase()) {
+                    continue;
+                }
+                for (TXInput txInput : transaction.getInputs()) {
+                    String inTxId = Hex.encodeHexString(txInput.getTxId());
+                    int[] spentOutIndexArray = spentTXOs.get(inTxId);
+                    if (spentOutIndexArray == null) {
+                        spentTXOs.put(inTxId, new int[]{txInput.getTxOutputIndex()});
+                    } else {
+                        spentOutIndexArray = ArrayUtils.add(spentOutIndexArray, txInput.getTxOutputIndex());
+                    }
+                    spentTXOs.put(inTxId, spentOutIndexArray);
+                }
+            }
+        }
+        return spentTXOs;
+    }
+
+
+    /**
+     * 查找所有的 unspent transaction outputs
+     *
+     * @return
+     */
+    public Map<String, TXOutput[]> findAllUTXOs() {
+        Map<String, int[]> allSpentTXOs = this.getAllSpentTXOs();
+        Map<String, TXOutput[]> allUTXOs = new HashMap<>();
+        // 再次遍历所有区块中的交易输出
+        for (BlockchainIterator blockchainIterator = this.getBlockchainIterator(); blockchainIterator.hashNext(); ) {
+            Block block = blockchainIterator.next();
+            for (Transaction transaction : block.getTransactions()) {
+
+                String txId = Hex.encodeHexString(transaction.getTxId());
+
+                int[] spentOutIndexArray = allSpentTXOs.get(txId);
+                TXOutput[] txOutputs = transaction.getOutputs();
+                for (int outIndex = 0; outIndex < txOutputs.length; outIndex++) {
+                    if (spentOutIndexArray != null && ArrayUtils.contains(spentOutIndexArray, outIndex)) {
+                        continue;
+                    }
+                    TXOutput[] UTXOArray = allUTXOs.get(txId);
+                    if (UTXOArray == null) {
+                        UTXOArray = new TXOutput[]{txOutputs[outIndex]};
+                    } else {
+                        UTXOArray = ArrayUtils.add(UTXOArray, txOutputs[outIndex]);
+                    }
+                    allUTXOs.put(txId, UTXOArray);
+                }
+            }
+        }
+        return allUTXOs;
+    }
+
 }
