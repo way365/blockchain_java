@@ -93,7 +93,7 @@ public class CLI {
          */
         Map<String, String> map = System.getenv();
         String nodeID = map.get("NODE_ID");
-        if (nodeID == null){
+        if (nodeID == null) {
             System.out.println("NODE_ID 环境变量没有设置。。");
             System.exit(0);
         }
@@ -116,13 +116,9 @@ public class CLI {
                     if (StringUtils.isBlank(getBalanceAddress)) {
                         help();
                     }
-                    try {
-                        this.getBalance(getBalanceAddress, nodeID);
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }finally {
-                        RocksDBUtils.getInstance(nodeID).closeDB();
-                    }
+
+                    this.getBalance(getBalanceAddress, nodeID);
+
                     break;
                 case "send":
                     String sendFrom = cmd.getOptionValue("from");
@@ -134,13 +130,7 @@ public class CLI {
                             !NumberUtils.isDigits(sendAmount)) {
                         help();
                     }
-                    try {
-                        this.send(sendFrom, sendTo, Integer.parseInt(sendAmount), nodeID, Boolean.parseBoolean(mineNow));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    } finally {
-                        RocksDBUtils.getInstance(nodeID).closeDB();
-                    }
+                    this.send(sendFrom, sendTo, Integer.parseInt(sendAmount), nodeID, Boolean.parseBoolean(mineNow));
                     break;
                 case "printchain":
                     this.printChain(nodeID);

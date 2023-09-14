@@ -9,7 +9,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Socket;
-import java.util.Arrays;
 
 /**
  * @author way
@@ -31,7 +30,6 @@ public class ServerThread implements Runnable{
             // 消息数据长度 byte array
             byte[] dataLen = new byte[4];
             System.out.println("-------------------------");
-            System.out.println(Arrays.toString(dataLen));
             if (inputStream.read(commandData) != CommandUtils.MESSAGE_TYPE_DATA_LENGTH) {
                 throw new IOException("EOF in PeerMessage constructor: command");
             }

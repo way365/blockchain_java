@@ -18,7 +18,6 @@ public class ServerSend {
         Version version = new Version(ServerConst.NODE_VERSION, bestHeight, Server.nodeAddress);
         byte[] payload = SerializeUtils.serialize(version);
         System.out.println("sendVersion:"+payload.length);
-        //version
         ServerSocketClient.sendData(toAddress, ServerConst.COMMAND_VERSION, payload);
     }
 

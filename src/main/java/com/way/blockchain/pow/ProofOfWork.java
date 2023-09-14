@@ -54,6 +54,7 @@ public class ProofOfWork {
         while (true) {
             byte[] data = this.prepareData(nonce);
             shaHex = DigestUtils.sha256Hex(data);
+            System.out.printf("\r%d: %s",nonce,shaHex);
             if (new BigInteger(shaHex, 16).compareTo(this.target) < 0) {
                 System.out.println();
                 System.out.printf("耗时 Time: %s seconds \n", (float) (System.currentTimeMillis() - startTime) / 1000);
