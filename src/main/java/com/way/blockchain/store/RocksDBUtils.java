@@ -5,6 +5,7 @@ import com.way.blockchain.transaction.TXOutput;
 import com.way.blockchain.util.SerializeUtils;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
 
@@ -22,7 +23,7 @@ public class RocksDBUtils {
     /**
      * 区块链数据文件
      */
-    private static final String DB_FILE = "blockchain.db";
+    private static  String DB_FILE = "blockchain_%s.db";
     /**
      * 区块桶前缀
      */
@@ -46,24 +47,25 @@ public class RocksDBUtils {
 
     private Map<String, byte[]> blocksBucket;
 
-    public static RocksDBUtils getInstance() {
+    public static RocksDBUtils getInstance(String nodeID) {
         if (instance == null) {
             synchronized (RocksDBUtils.class) {
                 if (instance == null) {
-                    instance = new RocksDBUtils();
+                    instance = new RocksDBUtils(nodeID);
                 }
             }
         }
         return instance;
     }
 
-    private RocksDBUtils() {
-        openDB();
+    private RocksDBUtils(String nodeID) {
+        openDB(nodeID);
         initBlockBucket();
         initChainStateBucket();
     }
 
-    private void openDB() {
+    private void openDB(String nodeID) {
+        DB_FILE = String.format(DB_FILE,nodeID);
         try {
             db = RocksDB.open(DB_FILE);
         } catch (RocksDBException e) {
@@ -230,5 +232,21 @@ public class RocksDBUtils {
             log.error("Fail to delete UTXOs by key ! key=" + key, e);
             throw new RuntimeException("Fail to delete UTXOs by key ! key=" + key, e);
         }
+    }
+    /**
+     * 获取最新一个区块
+     *
+     * @return
+     */
+    public Block getLastBlock() {
+        String lastBlockHash = getLastBlockHash();
+        if (StringUtils.isBlank(lastBlockHash)) {
+            throw new RuntimeException("ERROR: Fail to get last block hash ! ");
+        }
+        Block lastBlock = getBlock(lastBlockHash);
+        if (lastBlock == null) {
+            throw new RuntimeException("ERROR: Fail to get last block ! ");
+        }
+        return lastBlock;
     }
 }

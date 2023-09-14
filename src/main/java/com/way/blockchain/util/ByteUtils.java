@@ -34,4 +34,30 @@ public class ByteUtils {
     public static byte[] toBytes(long val) {
         return ByteBuffer.allocate(Long.BYTES).putLong(val).array();
     }
+
+
+    /**
+     * byte[] 转化为 int
+     *
+     * @param bytes
+     * @return
+     */
+    public static int toInt(byte[] bytes) {
+        return ByteBuffer.wrap(bytes).getInt();
+    }
+
+
+    /**
+     * byte[] 转为16进制，String
+     * @param bytes
+     * @return
+     */
+    public static String bytesToHexString(byte[] bytes) {
+        StringBuilder buf = new StringBuilder(bytes.length * 2);
+        for(byte b : bytes) { // 使用String的format方法进行转换
+            buf.append(String.format("%02x", new Integer(b & 0xff)));
+        }
+
+        return buf.toString();
+    }
 }

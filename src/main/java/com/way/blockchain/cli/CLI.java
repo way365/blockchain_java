@@ -2,6 +2,8 @@ package com.way.blockchain.cli;
 
 import com.way.blockchain.block.Block;
 import com.way.blockchain.block.Blockchain;
+import com.way.blockchain.net.Server;
+import com.way.blockchain.net.ServerSend;
 import com.way.blockchain.pow.ProofOfWork;
 import com.way.blockchain.store.RocksDBUtils;
 import com.way.blockchain.transaction.TXInput;
@@ -30,7 +32,6 @@ public class CLI {
     private Options options = new Options();
 
 
-
     public CLI(String[] args) {
         this.args = args;
 
@@ -41,24 +42,29 @@ public class CLI {
         Option sendFrom = Option.builder("from").hasArg(true).desc("Source wallet address").build();
         Option sendTo = Option.builder("to").hasArg(true).desc("Destination wallet address").build();
         Option sendAmount = Option.builder("amount").hasArg(true).desc("Amount to send").build();
+        Option mine = Option.builder("mine").hasArg(true).desc("mine a block").build();
 
         options.addOption(address);
         options.addOption(sendFrom);
         options.addOption(sendTo);
         options.addOption(sendAmount);
+        options.addOption(mine);
     }
 
     /**
      * java -jar blockchain_java-jar-with-dependencies.jar addblock -data "xxx"
-     *
+     * <p>
      * 打印帮助信息
      */
     private void help() {
         System.out.println("Usage:");
+        System.out.println("  createwallet - Generates a new key-pair and saves it into the wallet file");
+        System.out.println("  printaddresses - print all wallet address");
         System.out.println("  getbalance -address ADDRESS - Get balance of ADDRESS");
         System.out.println("  createblockchain -address ADDRESS - Create a blockchain and send genesis block reward to ADDRESS");
         System.out.println("  printchain - Print all the blocks of the blockchain");
-        System.out.println("  send -from FROM -to TO -amount AMOUNT - Send AMOUNT of coins from FROM address to TO");
+        System.out.println("  send -from FROM -to TO -amount AMOUNT -mine MINENOW - Send AMOUNT of coins from FROM address to TO");
+        System.out.println("  startnode -address ADDRESS -- 启动节点服务器，并且指定挖矿奖励的地址.");
         System.exit(0);
     }
 
@@ -78,6 +84,21 @@ public class CLI {
      */
     public void run() {
         this.validateArgs(args);
+         /*
+        获取节点ID   $Env:USER_ID = 1
+        解释：返回当前进程的环境变量varname的值,若变量没有定义时返回nil
+        export NODE_ID=8888
+        每次打开一个终端，都需要设置NODE_ID的值。
+        变量名NODE_ID，可以更改别的。
+         */
+        Map<String, String> map = System.getenv();
+        String nodeID = map.get("NODE_ID");
+        if (nodeID == null){
+            System.out.println("NODE_ID 环境变量没有设置。。");
+            System.exit(0);
+        }
+        System.out.println("NODE_ID：" + nodeID);
+
         try {
             CommandLineParser parser = new DefaultParser();
             CommandLine cmd = parser.parse(options, args);
@@ -88,28 +109,41 @@ public class CLI {
                     if (StringUtils.isBlank(createblockchainAddress)) {
                         help();
                     }
-                    this.createBlockchain(createblockchainAddress);
+                    this.createBlockchain(createblockchainAddress, nodeID);
                     break;
                 case "getbalance":
                     String getBalanceAddress = cmd.getOptionValue("address");
                     if (StringUtils.isBlank(getBalanceAddress)) {
                         help();
                     }
-                    this.getBalance(getBalanceAddress);
+                    try {
+                        this.getBalance(getBalanceAddress, nodeID);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }finally {
+                        RocksDBUtils.getInstance(nodeID).closeDB();
+                    }
                     break;
                 case "send":
                     String sendFrom = cmd.getOptionValue("from");
                     String sendTo = cmd.getOptionValue("to");
                     String sendAmount = cmd.getOptionValue("amount");
+                    String mineNow = cmd.getOptionValue("mine"); //是否立即挖矿
                     if (StringUtils.isBlank(sendFrom) ||
                             StringUtils.isBlank(sendTo) ||
                             !NumberUtils.isDigits(sendAmount)) {
                         help();
                     }
-                    this.send(sendFrom, sendTo, Integer.parseInt(sendAmount));
+                    try {
+                        this.send(sendFrom, sendTo, Integer.parseInt(sendAmount), nodeID, Boolean.parseBoolean(mineNow));
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    } finally {
+                        RocksDBUtils.getInstance(nodeID).closeDB();
+                    }
                     break;
                 case "printchain":
-                    this.printChain();
+                    this.printChain(nodeID);
                     break;
                 case "h":
                     this.help();
@@ -117,14 +151,22 @@ public class CLI {
 
                 case "createwallet":
                     try {
-                        this.createWallet();
+                        this.createWallet(nodeID);
                     } catch (Exception e) {
                         e.printStackTrace();
                     }
                     break;
                 case "printaddresses":
                     try {
-                        this.printAddresses();
+                        this.printAddresses(nodeID);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                    break;
+                case "startnode":
+                    String minerAddress = cmd.getOptionValue("address");
+                    try {
+                        start(nodeID, minerAddress);
                     } catch (Exception e) {
                         e.printStackTrace();
                     }
@@ -135,7 +177,7 @@ public class CLI {
         } catch (Exception e) {
             e.printStackTrace();
         } finally {
-            RocksDBUtils.getInstance().closeDB();
+            RocksDBUtils.getInstance(nodeID).closeDB();
         }
     }
 
@@ -144,8 +186,8 @@ public class CLI {
      *
      * @param address
      */
-    private void createBlockchain(String address) {
-        Blockchain blockchain = Blockchain.newBlockchain(address);
+    private void createBlockchain(String address, String nodeID) {
+        Blockchain blockchain = Blockchain.newBlockchain(address, nodeID);
         UTXOSet utxoSet = new UTXOSet(blockchain);
         utxoSet.reIndex();
         System.out.println("Done ! ");
@@ -154,10 +196,10 @@ public class CLI {
     /**
      * 打印出区块链中的所有区块
      */
-    private void printChain() {
+    private void printChain(String nodeID) {
         Blockchain blockchain = null;
         try {
-            blockchain = Blockchain.initBlockchainFromDB();
+            blockchain = Blockchain.initBlockchainFromDB(nodeID);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -171,18 +213,18 @@ public class CLI {
             System.out.println("\tprevBlockHash: " + block.getPrevBlockHash());
             System.out.println("\tTransaction: ");
             for (Transaction tx : block.getTransactions()) {
-                System.out.printf("\t\t交易ID：%s\n" , Hex.encodeHexString(tx.getTxId()));
+                System.out.printf("\t\t交易ID：%s\n", Hex.encodeHexString(tx.getTxId()));
                 System.out.println("\t\t输入：");
                 for (TXInput in : tx.getInputs()) {
-                    System.out.printf("\t\t\tTxID:%s\n" , Hex.encodeHexString(in.getTxId()));
-                    System.out.printf("\t\t\tOutputIndex:%d\n" , in.getTxOutputIndex());
-                    System.out.printf("\t\t\tPubKey:%s\n" ,Hex.encodeHexString(in.getPubKey()));
+                    System.out.printf("\t\t\tTxID:%s\n", Hex.encodeHexString(in.getTxId()));
+                    System.out.printf("\t\t\tOutputIndex:%d\n", in.getTxOutputIndex());
+                    System.out.printf("\t\t\tPubKey:%s\n", Hex.encodeHexString(in.getPubKey()));
 
                 }
                 System.out.println("\t\t输出：");
                 for (TXOutput out : tx.getOutputs()) {
-                    System.out.printf("\t\t\tvalue:%d\n" , out.getValue());
-                    System.out.printf("\t\t\tPubKeyHash:%s\n" , Hex.encodeHexString(out.getPubKeyHash()));
+                    System.out.printf("\t\t\tvalue:%d\n", out.getValue());
+                    System.out.printf("\t\t\tPubKeyHash:%s\n", Hex.encodeHexString(out.getPubKeyHash()));
                 }
             }
             System.out.println("\tHash: " + block.getHash());
@@ -198,14 +240,14 @@ public class CLI {
      *
      * @param address 钱包地址
      */
-    private void getBalance(String address) throws Exception {
+    private void getBalance(String address, String nodeID) throws Exception {
         // 检查钱包地址是否合法
         try {
             Base58Check.base58ToBytes(address);
         } catch (Exception e) {
             throw new Exception("ERROR: invalid wallet address");
         }
-        Blockchain blockchain = Blockchain.newBlockchain(address);
+        Blockchain blockchain = Blockchain.newBlockchain(address, nodeID);
         // 得到公钥Hash值
         byte[] versionedPayload = Base58Check.base58ToBytes(address);
         byte[] pubKeyHash = Arrays.copyOfRange(versionedPayload, 1, versionedPayload.length);
@@ -227,7 +269,7 @@ public class CLI {
      * @param to
      * @param amount
      */
-    private void send(String from, String to, int amount) throws Exception {
+    private void send(String from, String to, int amount, String nodeID, boolean mineNow) throws Exception {
         // 检查钱包地址是否合法
         try {
             Base58Check.base58ToBytes(from);
@@ -243,16 +285,22 @@ public class CLI {
         if (amount < 1) {
             throw new Exception("ERROR: amount invalid ! ");
         }
-        Blockchain blockchain = Blockchain.newBlockchain(from);
-        Transaction transaction = Transaction.newUTXOTransaction(from, to, amount, blockchain);
+        Blockchain blockchain = Blockchain.newBlockchain(from, nodeID);
+        Transaction transaction = Transaction.newUTXOTransaction(from, to, amount, blockchain, nodeID);
         // 奖励
-        Transaction rewardTx = Transaction.newCoinbaseTX(from, "");
-        List<Transaction> transactions = new ArrayList<>();
-        transactions.add(rewardTx);
-        transactions.add(transaction);
-        Block newBlock = blockchain.mineBlock(transactions);
-        new UTXOSet(blockchain).update(newBlock);
-        log.info("Success!");
+        if (mineNow) {
+            Transaction rewardTx = Transaction.newCoinbaseTX(from, "");
+            List<Transaction> transactions = new ArrayList<>();
+            transactions.add(rewardTx);
+            transactions.add(transaction);
+            Block newBlock = blockchain.mineBlock(transactions);
+            new UTXOSet(blockchain).update(newBlock);
+            log.info("Success!");
+        } else {
+            //矿工节点处理。。
+            System.out.println("由矿工节点处理。。。。");
+            ServerSend.sendTx(Server.knowNodes.get(0), transaction);
+        }
     }
 
     /**
@@ -260,8 +308,8 @@ public class CLI {
      *
      * @throws Exception
      */
-    private void createWallet() throws Exception {
-        Wallet wallet = WalletUtils.getInstance().createWallet();
+    private void createWallet(String nodeID) throws Exception {
+        Wallet wallet = WalletUtils.getInstance(nodeID).createWallet();
         System.out.println("wallet address : " + wallet.getAddress());
     }
 
@@ -270,8 +318,8 @@ public class CLI {
      *
      * @throws Exception
      */
-    private void printAddresses() throws Exception {
-        Set<String> addresses = WalletUtils.getInstance().getAddresses();
+    private void printAddresses(String nodeID) throws Exception {
+        Set<String> addresses = WalletUtils.getInstance(nodeID).getAddresses();
         if (addresses == null || addresses.isEmpty()) {
             System.out.println("There isn't address");
             return;
@@ -279,5 +327,29 @@ public class CLI {
         for (String address : addresses) {
             System.out.println("Wallet address: " + address);
         }
+    }
+
+    /**
+     * 启动节点
+     *
+     * @param nodeID
+     * @param minerAddress
+     * @throws Exception
+     */
+    private void start(String nodeID, String minerAddress) throws Exception {
+
+        System.out.println("minerAddress:" + minerAddress);
+        if (null == minerAddress || minerAddress.equals("")) {
+
+        } else {
+            // 检查钱包地址是否合法
+            try {
+                Base58Check.base58ToBytes(minerAddress);
+            } catch (Exception e) {
+                throw new Exception("ERROR: receiver address invalid ! address=" + minerAddress);
+            }
+        }
+        System.out.printf("启动服务器：localhost:%s\n", nodeID);
+        Server.startServer(nodeID, minerAddress);
     }
 }

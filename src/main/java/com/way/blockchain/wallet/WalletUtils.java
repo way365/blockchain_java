@@ -26,7 +26,7 @@ public class WalletUtils implements Serializable {
     /**
      * 钱包文件
      */
-    private final static String WALLET_FILE = "wallet.dat";
+    private static String WALLET_FILE = "wallet_%s.dat";
     /**
      * 加密算法
      */
@@ -101,25 +101,26 @@ public class WalletUtils implements Serializable {
      */
     private volatile static WalletUtils instance;
 
-    public static WalletUtils getInstance() {
+    public static WalletUtils getInstance(String nodeID) {
         if (instance == null) {
             synchronized (WalletUtils.class) {
                 if (instance == null) {
-                    instance = new WalletUtils();
+                    instance = new WalletUtils(nodeID);
                 }
             }
         }
         return instance;
     }
 
-    private WalletUtils() {
-        initWalletFile();
+    private WalletUtils(String nodeID) {
+        initWalletFile(nodeID);
     }
 
     /**
      * 初始化钱包文件
      */
-    private void initWalletFile() {
+    private void initWalletFile(String nodeID) {
+        WALLET_FILE = String.format(WALLET_FILE, nodeID);
         File file = new File(WALLET_FILE);
         if (!file.exists()) {
             this.saveToDisk(new Wallets());

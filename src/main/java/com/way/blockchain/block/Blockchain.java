@@ -28,23 +28,26 @@ public class Blockchain {
      * 最后一个区块的hash
      */
     private String lastBlockHash;
-
+    /**
+     * 当前节点的nodeID
+     */
+    private String nodeID;
     /**
      * 创建区块链
      *
      * @return
      */
-    public static Blockchain newBlockchain(String address) {
-        String lastBlockHash = RocksDBUtils.getInstance().getLastBlockHash();
+    public static Blockchain newBlockchain(String address, String nodeID) {
+        String lastBlockHash = RocksDBUtils.getInstance(nodeID).getLastBlockHash();
         if (StringUtils.isBlank(lastBlockHash)) {//第一次获得实例
             //创建coinbase交易
             Transaction coinbaseTX = Transaction.newCoinbaseTX(address, "");
             Block genesisBlock = Block.newGenesisBlock(coinbaseTX);
             lastBlockHash = genesisBlock.getHash();
-            RocksDBUtils.getInstance().putBlock(genesisBlock);
-            RocksDBUtils.getInstance().putLastBlockHash(lastBlockHash);
+            RocksDBUtils.getInstance(nodeID).putBlock(genesisBlock);
+            RocksDBUtils.getInstance(nodeID).putLastBlockHash(lastBlockHash);
         }
-        return new Blockchain(lastBlockHash);
+        return new Blockchain(lastBlockHash,nodeID);
     }
 
     /**
@@ -53,8 +56,8 @@ public class Blockchain {
      * @param block
      */
     public void addBlock(Block block) {
-        RocksDBUtils.getInstance().putLastBlockHash(block.getHash());
-        RocksDBUtils.getInstance().putBlock(block);
+        RocksDBUtils.getInstance(nodeID).putLastBlockHash(block.getHash());
+        RocksDBUtils.getInstance(nodeID).putBlock(block);
         this.lastBlockHash = block.getHash();
     }
 
@@ -86,7 +89,7 @@ public class Blockchain {
             if (ByteUtils.ZERO_HASH.equals(currentBlockHash)) {
                 return false;
             }
-            Block lastBlock = RocksDBUtils.getInstance().getBlock(currentBlockHash);
+            Block lastBlock = RocksDBUtils.getInstance(nodeID).getBlock(currentBlockHash);
             if (lastBlock == null) {
                 return false;
             }
@@ -94,7 +97,7 @@ public class Blockchain {
             if (ByteUtils.ZERO_HASH.equals(lastBlock.getPrevBlockHash())) {
                 return true;
             }
-            return RocksDBUtils.getInstance().getBlock(lastBlock.getPrevBlockHash()) != null;
+            return RocksDBUtils.getInstance(nodeID).getBlock(lastBlock.getPrevBlockHash()) != null;
         }
 
 
@@ -104,7 +107,7 @@ public class Blockchain {
          * @return
          */
         public Block next() {
-            Block currentBlock = RocksDBUtils.getInstance().getBlock(currentBlockHash);
+            Block currentBlock = RocksDBUtils.getInstance(nodeID).getBlock(currentBlockHash);
             if (currentBlock != null) {
                 this.currentBlockHash = currentBlock.getPrevBlockHash();
                 return currentBlock;
@@ -125,8 +128,8 @@ public class Blockchain {
                 throw new Exception("ERROR: Fail to mine block ! Invalid transaction ! ");
             }
         }
-        String lastBlockHash = RocksDBUtils.getInstance().getLastBlockHash();
-        Block lastBlock = RocksDBUtils.getInstance().getBlock(lastBlockHash);
+        String lastBlockHash = RocksDBUtils.getInstance(nodeID).getLastBlockHash();
+        Block lastBlock = RocksDBUtils.getInstance(nodeID).getBlock(lastBlockHash);
         if (lastBlockHash == null) {
             throw new Exception("ERROR: Fail to get last block hash ! ");
         }
@@ -144,50 +147,16 @@ public class Blockchain {
     }
 
     /**
-     * 查询区块链中所有已被花费的交易输出
-     *
-     * @param pubKeyHash 钱包地址
-     * @return 交易ID以及对应的交易输出下标地址
-     */
-    private Map<String, int[]> getAllSpentTXOs(byte[] pubKeyHash) {
-        HashMap<String, int[]> spentTXOs = new HashMap<>();
-        BlockchainIterator blockchainIterator = this.getBlockchainIterator();
-        while (blockchainIterator.hashNext()) {
-            Block block = blockchainIterator.next();
-            for (Transaction transaction : block.getTransactions()) {
-                //coinbase交易直接跳过，不存在引用前一个区块的交易输出
-                if (transaction.isCoinbase()) {
-                    continue;
-                }
-                for (TXInput txInput : transaction.getInputs()) {
-                    if (txInput.usesKey(pubKeyHash)) {
-                        String inTxId = Hex.encodeHexString(txInput.getTxId());
-                        int[] spentOutIndexArray = spentTXOs.get(inTxId);
-                        if (spentOutIndexArray == null) {
-                            spentTXOs.put(inTxId, new int[]{txInput.getTxOutputIndex()});
-                        } else {
-                            spentOutIndexArray = ArrayUtils.add(spentOutIndexArray, txInput.getTxOutputIndex());
-                            spentTXOs.put(inTxId, spentOutIndexArray);
-                        }
-                    }
-                }
-            }
-        }
-        return spentTXOs;
-    }
-
-
-    /**
      * 从 DB 从恢复区块链数据
      * @return
      * @throws Exception
      */
-    public static Blockchain initBlockchainFromDB() throws Exception {
-        String lastBlockHash = RocksDBUtils.getInstance().getLastBlockHash();
+    public static Blockchain initBlockchainFromDB(String nodeID) throws Exception {
+        String lastBlockHash = RocksDBUtils.getInstance(nodeID).getLastBlockHash();
         if (lastBlockHash == null) {
             throw new Exception("ERROR: Fail to init blockchain from db. ");
         }
-        return new Blockchain(lastBlockHash);
+        return new Blockchain(lastBlockHash,nodeID);
     }
 
     /**
@@ -229,7 +198,7 @@ public class Blockchain {
      *
      * @param tx
      */
-    private boolean verifyTransactions(Transaction tx) throws Exception {
+    public boolean verifyTransactions(Transaction tx) throws Exception {
         if (tx.isCoinbase()) {
             return true;
         }
@@ -315,5 +284,48 @@ public class Blockchain {
         }
         return allUTXOs;
     }
+    //获取最新区块的高度
+    public long getBestHeight() {
+        Block block = this.getBlockchainIterator().next();
+        return block.getHeight();
+    }
 
+
+    //获取所有区块的hash
+    public List<String> getBlockHashes() {
+        BlockchainIterator it = this.getBlockchainIterator();
+        List<String> blockHashs = new ArrayList<>();
+        while (it.hashNext()) {
+            Block block = it.next();
+            blockHashs.add(0, block.getHash());
+        }
+        return blockHashs;
+    }
+
+    //根据hash获取区块
+    public Block getBlock(String blockHash) {
+        return RocksDBUtils.getInstance(this.nodeID).getBlock(blockHash);
+
+    }
+
+    //节点传来的区块，保存到数据库中
+    public void saveBlock(Block newBlock) {
+        BlockchainIterator it = this.getBlockchainIterator();
+        while (it.hashNext()) {
+            Block block = it.next();
+            if (block.getHash().equals(newBlock.getHash())) {
+                System.out.println("区块已经存在，无需存储。。。");
+                return;
+            }
+        }
+
+        //存储
+        RocksDBUtils.getInstance(nodeID).putBlock(newBlock);
+        Block lastBlock = RocksDBUtils.getInstance(nodeID).getLastBlock();
+        if (lastBlock.getHeight() < newBlock.getHeight()) {
+            RocksDBUtils.getInstance(nodeID).putLastBlockHash(newBlock.getHash());
+            this.lastBlockHash = newBlock.getHash();
+        }
+        System.out.printf("Added block %s\n", newBlock.getHash());
+    }
 }

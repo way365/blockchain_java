@@ -96,9 +96,9 @@ public class Transaction {
      * @param blockchain 区块链
      * @return
      */
-    public static Transaction newUTXOTransaction(String from, String to, int amount, Blockchain blockchain) throws Exception {
+    public static Transaction newUTXOTransaction(String from, String to, int amount, Blockchain blockchain,String nodeID) throws Exception {
         // 获取钱包
-        Wallet senderWallet = WalletUtils.getInstance().getWallet(from);
+        Wallet senderWallet = WalletUtils.getInstance(nodeID).getWallet(from);
         byte[] pubKey = senderWallet.getPublicKey();
         byte[] pubKeyHash = AddressUtils.ripeMD160Hash(pubKey);
 

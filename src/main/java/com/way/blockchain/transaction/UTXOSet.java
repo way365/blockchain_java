@@ -30,10 +30,10 @@ public class UTXOSet {
     @Synchronized
     public void reIndex() {
         log.info("Start to reIndex UTXO set !");
-        RocksDBUtils.getInstance().cleanChainStateBucket();
+        RocksDBUtils.getInstance(this.blockchain.getNodeID()).cleanChainStateBucket();
         Map<String, TXOutput[]> allUTXOs = blockchain.findAllUTXOs();
         for (Map.Entry<String, TXOutput[]> entry : allUTXOs.entrySet()) {
-            RocksDBUtils.getInstance().putUTXOs(entry.getKey(), entry.getValue());
+            RocksDBUtils.getInstance(this.blockchain.getNodeID()).putUTXOs(entry.getKey(), entry.getValue());
         }
         log.info("ReIndex UTXO set finished ! ");
     }
@@ -46,7 +46,7 @@ public class UTXOSet {
      */
     public TXOutput[] findUTXOs(byte[] pubKeyHash) {
         TXOutput[] utxos = {};
-        Map<String, byte[]> chainstateBucket = RocksDBUtils.getInstance().getChainstateBucket();
+        Map<String, byte[]> chainstateBucket = RocksDBUtils.getInstance(this.blockchain.getNodeID()).getChainstateBucket();
         if (chainstateBucket.isEmpty()) {
             return utxos;
         }
@@ -71,7 +71,7 @@ public class UTXOSet {
     public SpendableOutputResult findSpendableOutputs(byte[] pubKeyHash, int amount) {
         Map<String, int[]> unspentOuts = new HashMap<>();
         int accumulated = 0;
-        Map<String, byte[]> chainstateBucket = RocksDBUtils.getInstance().getChainstateBucket();
+        Map<String, byte[]> chainstateBucket = RocksDBUtils.getInstance(this.blockchain.getNodeID()).getChainstateBucket();
         for (Map.Entry<String, byte[]> entry : chainstateBucket.entrySet()) {
             String txId = entry.getKey();
             TXOutput[] txOutputs = (TXOutput[]) SerializeUtils.deserialize(entry.getValue());
@@ -118,7 +118,7 @@ public class UTXOSet {
                     // 余下未被使用的交易输出
                     TXOutput[] remainderUTXOs = {};
                     String txId = Hex.encodeHexString(txInput.getTxId());
-                    TXOutput[] txOutputs = RocksDBUtils.getInstance().getUTXOs(txId);
+                    TXOutput[] txOutputs = RocksDBUtils.getInstance(this.blockchain.getNodeID()).getUTXOs(txId);
 
                     if (txOutputs == null) {
                         continue;
@@ -132,9 +132,9 @@ public class UTXOSet {
 
                     // 没有剩余则删除，否则更新
                     if (remainderUTXOs.length == 0) {
-                        RocksDBUtils.getInstance().deleteUTXOs(txId);
+                        RocksDBUtils.getInstance(this.blockchain.getNodeID()).deleteUTXOs(txId);
                     } else {
-                        RocksDBUtils.getInstance().putUTXOs(txId, remainderUTXOs);
+                        RocksDBUtils.getInstance(this.blockchain.getNodeID()).putUTXOs(txId, remainderUTXOs);
                     }
                 }
             }
@@ -142,9 +142,8 @@ public class UTXOSet {
             // 新的交易输出保存到DB中
             TXOutput[] txOutputs = transaction.getOutputs();
             String txId = Hex.encodeHexString(transaction.getTxId());
-            RocksDBUtils.getInstance().putUTXOs(txId, txOutputs);
+            RocksDBUtils.getInstance(this.blockchain.getNodeID()).putUTXOs(txId, txOutputs);
         }
-
     }
 
 }
